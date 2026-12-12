@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gotd/td/rpc"
 	"github.com/gotd/td/tgerr"
 
 	"tg-client/internal/config"
@@ -103,11 +104,14 @@ func (s *Scheduler) runRule(ctx context.Context, rule config.ScheduledMessageRul
 				s.logger.Info("sent scheduled daily message", "rule_id", rule.ID, "target_chat_id", rule.TargetChatID)
 				break
 			}
-			if errors.Is(err, context.Canceled) || ctx.Err() != nil {
+			// A lost RPC result also matches context.Canceled. The message may
+			// have been delivered, so skip this cycle but keep the rule alive.
+			lost := errors.Is(err, rpc.ErrResultLost)
+			if ctx.Err() != nil || (!lost && errors.Is(err, context.Canceled)) {
 				return
 			}
-			if isPermanentRPCError(err) {
-				s.logger.Error("failed to send scheduled message; not retrying this daily cycle", "rule_id", rule.ID, "target_chat_id", rule.TargetChatID, "error", err)
+			if lost || isPermanentRPCError(err) {
+				s.logger.Error("scheduled message delivery unconfirmed; not retrying this daily cycle", "rule_id", rule.ID, "target_chat_id", rule.TargetChatID, "error", err)
 				// Wait past this cycle's window before planning again. Without this,
 				// a random-window rule would immediately choose another time in the
 				// same cycle after a permanent request error.

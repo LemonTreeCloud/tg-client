@@ -1,10 +1,14 @@
 package scheduler
 
 import (
+	"context"
 	"fmt"
+	"log/slog"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"github.com/gotd/td/rpc"
 	"github.com/gotd/td/tgerr"
 
 	"tg-client/internal/config"
@@ -67,4 +71,32 @@ func TestPermanentRPCError(t *testing.T) {
 	if isPermanentRPCError(fmt.Errorf("send failed: %w", tgerr.New(420, "FLOOD_WAIT_60"))) {
 		t.Fatal("flood waits should remain retryable")
 	}
+}
+
+type lostResultSender struct {
+	attempts []time.Time
+}
+
+func (s *lostResultSender) SendMessage(context.Context, int64, string) error {
+	s.attempts = append(s.attempts, time.Now())
+	return fmt.Errorf("send: %w: %w", rpc.ErrResultLost, context.Canceled)
+}
+
+func TestLostResultSkipsOnlyCurrentCycle(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		sender := &lostResultSender{}
+		scheduler := New(nil, time.UTC, "", sender, slog.New(slog.DiscardHandler))
+		rule := config.ScheduledMessageRule{ID: "daily", Time: "01:00:00"}
+		go scheduler.runRule(ctx, rule)
+		time.Sleep(26 * time.Hour)
+		synctest.Wait()
+		if len(sender.attempts) != 2 || sender.attempts[1].Sub(sender.attempts[0]) != 24*time.Hour {
+			t.Fatalf("expected one attempt each day, got %v", sender.attempts)
+		}
+		if cycle := scheduler.state.lastCycle(rule.ID); cycle != "" {
+			t.Fatalf("unconfirmed delivery marked sent for %s", cycle)
+		}
+	})
 }

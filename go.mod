@@ -1,11 +1,11 @@
 module tg-client
 
-go 1.26.10
+go 1.26.12
 
 require (
 	github.com/gin-gonic/gin v1.12.0
 	github.com/gotd/log v0.1.0
-	github.com/gotd/td v0.163.0
+	github.com/gotd/td v0.179.0
 	gopkg.in/yaml.v3 v3.0.1
 )
 
@@ -57,7 +57,6 @@ require (
 	go.opentelemetry.io/otel v1.47.0 // indirect
 	go.opentelemetry.io/otel/metric v1.47.0 // indirect
 	go.opentelemetry.io/otel/trace v1.47.0 // indirect
-	go.uber.org/atomic v1.12.0 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
 	go.uber.org/zap v1.28.0 // indirect
 	golang.org/x/arch v0.32.0 // indirect
